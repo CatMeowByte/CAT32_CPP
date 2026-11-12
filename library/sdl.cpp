@@ -52,16 +52,18 @@ static SDL_HitTestResult hit_test(SDL_Window* win, const SDL_Point* area, void* 
 }
 
 // camera
-static float camera_rotation[3] = {0.25, -0.35, 0.15};
+static float camera_matrix[6];
 static float camera_depth = 1.5;
 
 // gyroscope
-static constexpr float gyroscope_delta = 1.0 / TICK::UPDATE;
 static constexpr float gyroscope_stick_scale = 1.5707963 / 32768;
 static constexpr float gyroscope_stiffness = 300;
-static constexpr float gyroscope_damping = 30;
-static float gyroscope_angle[3];
+static constexpr float gyroscope_damping = 25;
+static float gyroscope_angle[3] = {-1.5707484, 0, -1.5707484};
 static float gyroscope_speed[3];
+
+// accelerometer
+static constexpr float accelerometer_gravity = 9.80665;
 
 // mesh
 static constexpr u8 mesh_scale = 2;
@@ -72,8 +74,7 @@ static SDL_Vertex mesh_vertex[mesh_vertex_count];
 static int mesh_index[mesh_index_count];
 
 // window
-static constexpr u8 window_scale = mesh_scale + 1;
-static constexpr u16 window_size = VIDEO::HEIGHT * window_scale;
+static constexpr u16 window_size = VIDEO::HEIGHT * mesh_scale * 1.5;
 
 namespace sdl {
  // initializer
@@ -162,36 +163,43 @@ namespace sdl {
    }
   }
 
-  void gyroscope(fpu* data) {
+  void imu(fpu* data, const float time) {
+   float time_second = time / 1000;
+   fpu* accelerometer = data;
+   fpu* gyroscope = data + 3;
    float device[3] = {};
+
    if (gamepad_data) {
-    device[0] = -SDL_GetGamepadAxis(gamepad_data, SDL_GAMEPAD_AXIS_LEFTY) * gyroscope_stick_scale;
+    device[0] = SDL_GetGamepadAxis(gamepad_data, SDL_GAMEPAD_AXIS_LEFTY) * gyroscope_stick_scale;
     device[1] = SDL_GetGamepadAxis(gamepad_data, SDL_GAMEPAD_AXIS_LEFTX) * gyroscope_stick_scale;
-    device[2] = SDL_GetGamepadAxis(gamepad_data, SDL_GAMEPAD_AXIS_RIGHTX) * gyroscope_stick_scale;
+    device[2] = -SDL_GetGamepadAxis(gamepad_data, SDL_GAMEPAD_AXIS_RIGHTX) * gyroscope_stick_scale;
    }
 
    for (u8 i = 0; i < 3; i++) {
-    gyroscope_speed[i] += (gyroscope_stiffness * (device[i] - gyroscope_angle[i]) - gyroscope_damping * gyroscope_speed[i]) * gyroscope_delta;
-    gyroscope_angle[i] += gyroscope_speed[i] * gyroscope_delta;
-    camera_rotation[i] = gyroscope_angle[i];
+    gyroscope_speed[i] += (gyroscope_stiffness * (device[i] - gyroscope_angle[i]) - gyroscope_damping * gyroscope_speed[i]) * time_second;
+    gyroscope_angle[i] += gyroscope_speed[i] * time_second;
 
-    data[i] = gyroscope_speed[i];
+    gyroscope[i] = gyroscope_speed[i];
    }
+
+   // rotation matrix
+   float cos_x = SDL_cosf(gyroscope_angle[0]), sin_x = SDL_sinf(gyroscope_angle[0]);
+   float cos_y = SDL_cosf(gyroscope_angle[1]), sin_y = SDL_sinf(gyroscope_angle[1]);
+   float cos_z = SDL_cosf(gyroscope_angle[2]), sin_z = SDL_sinf(gyroscope_angle[2]);
+   camera_matrix[0] = cos_y * cos_z;
+   camera_matrix[1] = -cos_y * sin_z;
+   camera_matrix[2] = sin_x * sin_y * cos_z + cos_x * sin_z;
+   camera_matrix[3] = cos_x * cos_z - sin_x * sin_y * sin_z;
+   camera_matrix[4] = sin_x * sin_z - cos_x * sin_y * cos_z;
+   camera_matrix[5] = sin_x * cos_z + cos_x * sin_y * sin_z;
+
+   // accelerometer
+   accelerometer[0] = camera_matrix[2] * accelerometer_gravity;
+   accelerometer[1] = camera_matrix[3] * accelerometer_gravity;
+   accelerometer[2] = -sin_x * cos_y * accelerometer_gravity;
   }
 
   void window() {
-   // rotation matrix
-   float cos_x = SDL_cosf(camera_rotation[0]), sin_x = SDL_sinf(camera_rotation[0]);
-   float cos_y = SDL_cosf(camera_rotation[1]), sin_y = SDL_sinf(camera_rotation[1]);
-   float cos_z = SDL_cosf(camera_rotation[2]), sin_z = SDL_sinf(camera_rotation[2]);
-   float rotation[6];
-   rotation[0] = cos_y * cos_z;
-   rotation[1] = -cos_y * sin_z;
-   rotation[2] = sin_x * sin_y * cos_z + cos_x * sin_z;
-   rotation[3] = cos_x * cos_z - sin_x * sin_y * sin_z;
-   rotation[4] = sin_x * sin_z - cos_x * sin_y * cos_z;
-   rotation[5] = sin_x * cos_z + cos_x * sin_y * sin_z;
-
    // projection
    float plane_width = VIDEO::WIDTH * mesh_scale;
    float plane_height = VIDEO::HEIGHT * mesh_scale;
@@ -205,14 +213,14 @@ namespace sdl {
      float u = cast(float, grid_x) / mesh_grid;
      float v = cast(float, grid_y) / mesh_grid;
      float plane_x = (u - 0.5) * plane_width / plane_height;
-     float plane_y = v - 0.5;
-     float world_x = rotation[0] * plane_x + rotation[1] * plane_y;
-     float world_y = rotation[2] * plane_x + rotation[3] * plane_y;
-     float world_z = rotation[4] * plane_x + rotation[5] * plane_y;
+     float plane_y = 0.5 - v;
+     float world_x = camera_matrix[0] * plane_x + camera_matrix[1] * plane_y;
+     float world_y = camera_matrix[2] * plane_x + camera_matrix[3] * plane_y;
+     float world_z = camera_matrix[4] * plane_x + camera_matrix[5] * plane_y;
      float depth = camera_depth - world_z;
      u16 vertex_index = grid_y * (mesh_grid + 1) + grid_x;
      mesh_vertex[vertex_index].position.x = focal_length * world_x / depth + window_center_x;
-     mesh_vertex[vertex_index].position.y = focal_length * world_y / depth + window_center_y;
+     mesh_vertex[vertex_index].position.y = window_center_y - focal_length * world_y / depth;
      mesh_vertex[vertex_index].color.r = 1.0;
      mesh_vertex[vertex_index].color.g = 1.0;
      mesh_vertex[vertex_index].color.b = 1.0;

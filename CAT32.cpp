@@ -9,16 +9,16 @@ static void boot() {
 }
 
 static void tick() {
- constexpr double update_interval = 1000.0 / TICK::UPDATE;
- constexpr double frame_interval = 1000.0 / TICK::DRAW;
+ constexpr float update_interval = 1000.0 / TICK::UPDATE;
+ constexpr float frame_interval = 1000.0 / TICK::DRAW;
 
  u64 tick_prev = sdl::get_ticks();
- double update_time = 0;
- double draw_time = 0;
+ float update_time = 0;
+ float draw_time = 0;
 
  while (sdl::poll()) {
   u64 tick_now = sdl::get_ticks();
-  double tick_delta = tick_now - tick_prev;
+  float tick_delta = tick_now - tick_prev;
   tick_prev = tick_now;
 
   update_time += tick_delta;
@@ -46,7 +46,7 @@ static void tick() {
    draw_time = 0;
   }
 
-  sdl::update::gyroscope(memory::vm::global::hardware_io::imu::gyroscope_fpu);
+  sdl::update::imu(memory::vm::global::hardware_io::imu_fpu, tick_delta);
   sdl::update::window();
   sdl::delay(1);
  }

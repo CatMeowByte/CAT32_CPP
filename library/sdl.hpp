@@ -13,7 +13,7 @@ namespace sdl {
  // updater
  namespace update {
   void button();
-  void gyroscope(fpu* data);
+  void imu(fpu* data, const float time);
   void window();
  }
 
