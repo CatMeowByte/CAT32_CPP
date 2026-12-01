@@ -14,7 +14,7 @@ namespace sdl {
  namespace update {
   void button();
   void imu(fpu* data, const float time);
-  void window();
+  void viewport();
  }
 
  bool poll();

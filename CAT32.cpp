@@ -47,7 +47,7 @@ static void tick() {
   }
 
   sdl::update::imu(memory::vm::global::hardware_io::imu_fpu, tick_delta);
-  sdl::update::window();
+  sdl::update::viewport();
   sdl::delay(1);
  }
 }

@@ -130,7 +130,7 @@ namespace sdl {
   if (!surface_rgba) {return false;}
   texture = SDL_CreateTexture(renderer, SDL_PIXELFORMAT_RGBA32, SDL_TEXTUREACCESS_STREAMING, VIDEO::WIDTH, VIDEO::HEIGHT);
   if (!texture) {return false;}
-  SDL_SetTextureScaleMode(texture, SDL_SCALEMODE_NEAREST);
+  SDL_SetTextureScaleMode(texture, SDL_SCALEMODE_PIXELART);
 
   // mesh index
   for (u8 y = 0; y < mesh_grid; y++) {
@@ -199,7 +199,7 @@ namespace sdl {
    accelerometer[2] = -sin_x * cos_y * accelerometer_gravity;
   }
 
-  void window() {
+  void viewport() {
    // projection
    float plane_width = VIDEO::WIDTH * mesh_scale;
    float plane_height = VIDEO::HEIGHT * mesh_scale;
@@ -252,7 +252,10 @@ namespace sdl {
     case SDL_EVENT_KEY_DOWN: {state = true;}
     case SDL_EVENT_KEY_UP: {keycode = e.key.scancode; break;}
 
-    case SDL_EVENT_GAMEPAD_BUTTON_DOWN: {state = true;}
+    case SDL_EVENT_GAMEPAD_BUTTON_DOWN: {
+     if (e.gbutton.button == SDL_GAMEPAD_BUTTON_START) {return false;}
+     state = true;
+    }
     case SDL_EVENT_GAMEPAD_BUTTON_UP: {keycode = SDL_SCANCODE_COUNT + e.gbutton.button; break;}
 
     case SDL_EVENT_MOUSE_BUTTON_DOWN: {
