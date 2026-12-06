@@ -5,7 +5,7 @@
 static void boot() {
  memory::reset();
  kernel::run("/app/file_manager.app");
- kernel::run("/app/input_bar.app", 1);
+ kernel::run("/app/overlay.app", 3);
 }
 
 static void tick() {

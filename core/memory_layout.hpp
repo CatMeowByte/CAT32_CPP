@@ -63,15 +63,26 @@ region(vm, 0, SYSTEM::MEMORY, // map of the entire memory
 
   ifpu(process_index, hardware_io_next) // current active process index
 
-  region(log, process_index_next, (sizeof(fpu) * 3) + SYSTEM::LOG, // log system
-   ifpu(head, log_address) // points to newest character (separator)
-   ifpu(neck, head_next) // points to the first character byte on newest line
-   ifpu(tail, neck_next) // points to the first character byte on oldest line
-   bocto(data, tail_next, SYSTEM::LOG) // circular buffer
+  region(log, process_index_next, ((sizeof(fpu) * 3) + SYSTEM::LOG) * 2, // log system
+   region(output, log_address, (sizeof(fpu) * 3) + SYSTEM::LOG, // log output
+    ifpu(head, output_address) // points to newest character (separator)
+    ifpu(neck, head_next) // points to the first character byte on newest line
+    ifpu(tail, neck_next) // points to the first character byte on oldest line
+    bocto(data, tail_next, SYSTEM::LOG) // circular buffer
+   )
+   check(output, output::data)
+
+   region(error, output_next, (sizeof(fpu) * 3) + SYSTEM::LOG, // log error
+    ifpu(head, error_address) // points to newest character (separator)
+    ifpu(neck, head_next) // points to the first character byte on newest line
+    ifpu(tail, neck_next) // points to the first character byte on oldest line
+    bocto(data, tail_next, SYSTEM::LOG) // circular buffer
+   )
+   check(error, error::data)
   )
-  check(log, log::data)
+  check(log, log::error::data)
  )
- check(global, global::log::data)
+ check(global, global::log::error::data)
 
  region(process, global_next, 98304 * SYSTEM::PROCESS, // process region
   region(p0, process_address, 98304, // process 0
